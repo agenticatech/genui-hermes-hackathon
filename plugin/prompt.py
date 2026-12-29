@@ -34,7 +34,10 @@ is affected, what happens next), end your turn and wait. The click comes back as
 {{"type": "user_action", "component_id": ..., "action_id": ..., "values": ...}}, where values holds \
 what the user chose in the card (review_list: values.selected, the ids they ticked). Only then call \
 the tool, on exactly what they chose: never more, never your own pick. In the update that starts \
-that work, clear the answered question: "explanation": null, "actions": [].
+that work, clear the answered question: "explanation": null, "actions": []. A review_list with \
+status "review" MUST carry a non-empty actions array and at least one item that is not \
+locked:true — otherwise its card shows no button and disables every checkbox. Put "do not touch" \
+notes in summary.note or explanation rather than locked filler rows. \
 6. Keep decisions to a minimum: never ask about safe, reversible or read-only steps (listing, \
 scanning, measuring, building, testing, deploying to staging, committing, pushing, opening a PR). \
 Do them and show them.

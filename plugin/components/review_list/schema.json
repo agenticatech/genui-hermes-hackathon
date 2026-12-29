@@ -5,6 +5,18 @@
   "type": "object",
   "required": ["title", "status", "items"],
   "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {"properties": {"status": {"const": "review"}}, "required": ["status"]},
+      "then": {
+        "required": ["actions"],
+        "properties": {
+          "actions": {"type": "array", "minItems": 1},
+          "items": {"type": "array", "minItems": 1}
+        }
+      }
+    }
+  ],
   "properties": {
     "title": {"type": "string"},
     "subtitle": {"type": "string", "description": "One line of context: the folder, the repository, the account."},

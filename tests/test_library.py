@@ -132,6 +132,47 @@ def test_invalid_show_is_rejected(comps):
     assert comps.bus.events == []
 
 
+REVIEW_PROPS = {
+    "title": "Free up space", "status": "review",
+    "items": [{"id": "a.zip", "label": "a.zip", "selected": True}, {"id": "open.txt", "label": "open.txt", "locked": True}],
+    "actions": [{"id": "delete_selected", "label": "Delete selected", "kind": "danger"}],
+}
+
+
+@pytest.mark.parametrize("extra", [{}, {"actions": []}])
+def test_review_without_actions_is_rejected_on_show(comps, extra):
+    props = {k: v for k, v in REVIEW_PROPS.items() if k != "actions"}
+    props.update(extra)
+    res = comps.show("s1", {"id": "files", "type": "review_list", "props": props})
+    assert res["ok"] is False and any("actions" in e for e in res["errors"]), res
+    assert comps.store.get(component_key("s1", "files")) is None
+    assert comps.bus.events == []
+
+
+def test_review_with_only_locked_items_is_rejected(comps):
+    props = {**REVIEW_PROPS, "items": [{"id": "open.txt", "label": "open.txt", "locked": True}]}
+    res = comps.show("s1", {"id": "files", "type": "review_list", "props": props})
+    assert res["ok"] is False and any("locked" in e for e in res["errors"]), res
+
+
+def test_review_update_cannot_strip_actions_and_leave_a_dead_card(comps):
+    assert comps.show("s1", {"id": "files", "type": "review_list", "props": REVIEW_PROPS})["ok"] is True
+    for bad in ({"actions": None}, {"actions": []}):
+        res = comps.update("s1", {"id": "files", "patch": bad})
+        assert res["ok"] is False and any("actions" in e for e in res["errors"]), res
+    stored = comps.store.get(component_key("s1", "files"))
+    assert stored["props"]["actions"] == REVIEW_PROPS["actions"] and stored["rev"] == 1
+
+
+def test_valid_review_card_and_non_review_statuses_pass(comps):
+    assert comps.show("s1", {"id": "files", "type": "review_list", "props": REVIEW_PROPS})["ok"] is True
+    # Leaving review for applying/done drops buttons in a separate step without tripping the review guard.
+    assert comps.update("s1", {"id": "files", "patch": {"status": "applying", "actions": []}})["ok"] is True
+    scanning = {k: v for k, v in REVIEW_PROPS.items() if k != "actions"}
+    scanning["status"] = "scanning"
+    assert comps.show("s1", {"id": "scan", "type": "review_list", "props": scanning})["ok"] is True
+
+
 def test_one_card_per_entity(comps):
     comps.show("s1", {"id": "pr", "type": "pr_card", "props": PR})
     res = comps.show("s1", {"id": "pr", "type": "pr_card", "props": {**PR, "status": "merged"}})

@@ -54,6 +54,23 @@ def validate(schema: dict, props: Any) -> list[str]:
     return out
 
 
+def semantic_errors(ctype: str, props: dict) -> list[str]:
+    """Invariants JSON Schema cannot state cleanly. A review_list in `review` status is a decision
+    card: its theme hides the buttons and disables every checkbox when `actions` is empty, so it
+    must never be stored (or left by an update) without an action and a selectable item."""
+    if ctype != "review_list" or props.get("status") != "review":
+        return []
+    out: list[str] = []
+    actions = props.get("actions")
+    if not isinstance(actions, list) or not actions:
+        out.append('props.actions: a review_list in "review" status requires a non-empty actions array '
+                   '(the theme disables every checkbox and shows no button when actions is empty)')
+    items = props.get("items")
+    if isinstance(items, list) and items and all(isinstance(it, dict) and it.get("locked") for it in items):
+        out.append('props.items: a review_list in "review" status needs at least one item with locked not set')
+    return out[:MAX_ERRORS]
+
+
 def merge_patch(target: Any, patch: Any) -> Any:
     """RFC 7386 JSON Merge Patch: objects merge key by key, null removes a key, anything else
     (arrays included) replaces the value whole."""
@@ -201,6 +218,9 @@ class Components:
         errors = validate(self.library[ctype], props)
         if errors:
             return _error(*errors)
+        errors = semantic_errors(ctype, props)
+        if errors:
+            return _error(*errors)
         key = component_key(session_id, cid)
         with self._lock:
             if self.store.get(key) is not None:
@@ -224,6 +244,9 @@ class Components:
                 return _error(f"no component with id {cid!r}: show it first with show_component")
             props = merge_patch(record["props"], patch)
             errors = validate(self.library.get(record["type"], {}), props)
+            if errors:
+                return _error(*errors)
+            errors = semantic_errors(record["type"], props)
             if errors:
                 return _error(*errors)
             self._commit({**record, "props": props, "rev": record["rev"] + 1})
